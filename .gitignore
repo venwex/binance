@@ -1,0 +1,6 @@
+.env
+.idea
+.txt
+secret.yaml
+db_secret.yaml
+txt

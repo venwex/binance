@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Подключение Binance</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="./script.js" defer></script>
+  </head>
+  <body>
+    <main class="card">
+      <h1>Подключить Binance</h1>
+      <p class="description">Введите API key и secret, созданные в вашем аккаунте Binance.</p>
+
+      <form id="credentials-form" autocomplete="off">
+        <label for="api-key">API key</label>
+        <input
+          id="api-key"
+          name="api-key"
+          type="text"
+          required
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+        />
+
+        <label for="api-secret">API secret</label>
+        <input
+          id="api-secret"
+          name="api-secret"
+          type="password"
+          required
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+        />
+
+        <button id="submit-button" type="submit" disabled>Сохранить ключи</button>
+      </form>
+
+      <button id="sign-out-button" class="sign-out-button" type="button" disabled>Отключить Binance</button>
+
+      <p id="status" class="status" role="status" aria-live="polite">Проверяем подключение к Telegram…</p>
+    </main>
+  </body>
+</html>

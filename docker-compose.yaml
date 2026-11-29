@@ -1,0 +1,91 @@
+services:
+  account:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: account
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+
+  price:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: price
+    env_file:
+      - .env
+    ports:
+      - "8081:8081"
+
+  trading:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: trading
+    env_file:
+      - .env
+    ports:
+      - "8082:8082"
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.migrate
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
+      GOOSE_MIGRATION_DIR: /migrations
+    command: [ "up" ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  binance_credentials:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: binance_credentials
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
+    ports:
+      - "8084:8084"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: bot
+    env_file:
+      - .env
+volumes:
+  postgres_data:

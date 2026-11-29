@@ -1,0 +1,93 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: var(--tg-theme-text-color, #202124);
+  background: var(--tg-theme-bg-color, #f4f6f8);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.card {
+  width: min(100%, 420px);
+  padding: 24px;
+  border-radius: 16px;
+  background: var(--tg-theme-secondary-bg-color, #ffffff);
+}
+
+h1 {
+  margin: 0 0 12px;
+  font-size: 24px;
+}
+
+p {
+  line-height: 1.5;
+}
+
+.description {
+  margin: 0 0 24px;
+  color: var(--tg-theme-hint-color, #667085);
+}
+
+form {
+  display: grid;
+  gap: 10px;
+}
+
+label {
+  font-weight: 600;
+}
+
+input {
+  width: 100%;
+  padding: 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--tg-theme-hint-color, #98a2b3);
+  border-radius: 10px;
+  color: var(--tg-theme-text-color, #202124);
+  background: var(--tg-theme-bg-color, #ffffff);
+  font: inherit;
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--tg-theme-link-color, #2481cc);
+  outline-offset: 2px;
+}
+
+button {
+  width: 100%;
+  padding: 12px 16px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--tg-theme-button-text-color, #ffffff);
+  background: var(--tg-theme-button-color, #2481cc);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.sign-out-button {
+  margin-top: 12px;
+  border: 1px solid var(--tg-theme-hint-color, #98a2b3);
+  color: var(--tg-theme-text-color, #202124);
+  background: transparent;
+}
+
+.status {
+  margin: 18px 0 0;
+  color: var(--tg-theme-hint-color, #667085);
+}

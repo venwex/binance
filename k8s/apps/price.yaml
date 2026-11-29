@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: price
+  labels: # лейбл, то есть имя для самого деплоймента
+    app: price
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: price # по какому лейблу деплоймент будет искать свои поды
+  template:
+    metadata:
+      labels:
+        app: price # какие лейблы будут даваться новым подам
+    spec:
+      containers:
+        - name: price
+          image: price:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8081
+          env:
+            - name: SERVICE_AUTH_TOKEN_HASH
+              valueFrom:
+                secretKeyRef:
+                  name: binance-secrets
+                  key: service-auth-token-hash
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: price
+spec:
+  selector:
+    app: price # лейбл по которому сервис будет группировать и искать поды
+  ports:
+    - port: 8081
+      targetPort: 8081
+
+

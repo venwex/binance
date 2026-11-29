@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  account-service-url: "http://account:8080"
+  price-service-url: "http://price:8081"
+  trading-service-url: "http://trading:8082"
+  identity-service-url: "http://binance-credentials:8084"

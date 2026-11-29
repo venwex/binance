@@ -1,0 +1,12 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgres-migrate
+  namespace: default
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres-migrate
+          image: migrate:v1
+          command: []

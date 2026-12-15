@@ -1,82 +1,78 @@
-# Binance Telegram Bot
+# Binance Trading System
 
-Telegram-бот для работы с Binance Spot через HTTP-сервисы на Go. Пользователь подключает собственные Binance API credentials в Telegram Mini App, после чего может смотреть цены и балансы и отправлять рыночные ордера через бота.
+A Go-based cryptocurrency trading integration that connects Telegram users to Binance Spot through independent HTTP services. The project explores service boundaries, financial API integration, credential management and authentication.
 
-Проект демонстрирует взаимодействие сервисов по HTTP, хранение пользовательских credentials в PostgreSQL, проверку данных Telegram Mini App и интеграцию с Binance Spot API. Торговые команды обращаются к **основному API Binance** и могут создавать реальные ордера.
+**Stack:** Go 1.26, net/http, PostgreSQL (pgx), Binance Connector SDK, Telegram Bot API, goose, Docker Compose, structured logging with slog.
 
-## Архитектура
+> **Safety:** Trading commands use the production Binance Spot API and can submit real market orders. This is a portfolio project, not a production-ready trading platform or a paper-trading simulator. Do not use live credentials for casual demonstrations.
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    User["Пользователь Telegram"] --> Telegram["Telegram Bot API"]
-    User --> MiniApp["Telegram Mini App"]
-
-    subgraph Application["Go-приложение"]
-        Bot["bot"]
-        Account["account"]
-        Price["price"]
-        Trading["trading"]
-        Credentials["binance_credentials"]
-        Migrate["goose migrations"]
-    end
-
-    Telegram -->|"updates: long polling"| Bot
-    Bot -->|"ответы"| Telegram
-    Bot -->|"профиль и балансы"| Account
-    Bot -->|"котировки"| Price
-    Bot -->|"покупка и продажа"| Trading
-
-    MiniApp -->|"HTTPS: initData + credentials"| HTTPS["HTTPS-вход / tunnel"]
-    HTTPS -->|"HTTP: sign-up, sign-out"| Credentials
-    Account -->|"Bearer token + Telegram ID"| Credentials
-    Trading -->|"Bearer token + Telegram ID"| Credentials
-
-    Credentials -->|"зашифрованные ключи"| Postgres[(PostgreSQL)]
-    Migrate -->|"SQL-миграции"| Postgres
-    Account -->|"приватные запросы"| Binance["Binance Spot API"]
-    Trading -->|"рыночные ордера"| Binance
-    Price -->|"публичные котировки"| Binance
+    U["Telegram user"] --> TG["Telegram Bot API"]
+    U --> MA["Telegram Mini App"]
+    TG -->|Long polling| B["Bot"]
+    B -->|Profile / balances| A["Account :8080"]
+    B -->|Market quotes| P["Price :8081"]
+    B -->|Buy / sell| T["Trading :8082"]
+    MA -->|HTTPS: initData + credentials| H["HTTPS entry point"]
+    H --> C["Credentials :8084"]
+    A -->|Bearer token + Telegram ID| C
+    T -->|Bearer token + Telegram ID| C
+    C -->|Encrypted credentials| DB[("PostgreSQL")]
+    M["goose migrations"] --> DB
+    A -->|Private account API| X["Binance Spot API"]
+    P -->|Public market API| X
+    T -->|Market order API| X
+    B -->|Responses| TG
 ```
 
-**Запрос из бота.** Бот получает Telegram ID из сообщения и обращается к нужному сервису с межсервисным Bearer-токеном. Для операций с аккаунтом и торговли `account` и `trading` запрашивают credentials пользователя у `binance_credentials`, создают Binance SDK-клиент и выполняют операцию. `price` использует публичные рыночные методы и не запрашивает пользовательские ключи.
+### Service boundaries
 
-**Подключение пользователя.** Mini App отправляет Binance API key и secret вместе с Telegram `initData` в `binance_credentials`. Сервер проверяет подпись и срок действия `initData`, затем шифрует credentials с помощью AES-256-GCM и сохраняет их в PostgreSQL. При отключении записи помечаются как удалённые; повторное подключение доступно через Mini App.
+| Component | Responsibility |
+| --- | --- |
+| Bot | Telegram command handling and HTTP clients for the backend services |
+| Account | Account profile and asset balances |
+| Price | Public market quotes for one or multiple trading pairs |
+| Trading | Market buy and sell order submission |
+| Credentials | Mini App onboarding, encrypted storage and authorized credential retrieval |
+| PostgreSQL | User records and encrypted Binance credentials |
+| Migrate | Database schema migrations using goose |
 
-| Компонент | Порт | Роль |
-| --- | ---: | --- |
-| `bot` | — | Команды Telegram и запросы к сервисам |
-| `account` | 8080 | Профиль и балансы пользователя |
-| `price` | 8081 | Котировки торговых пар |
-| `trading` | 8082 | Рыночные заявки на покупку и продажу |
-| `binance_credentials` | 8084 | Mini App, подключение и выдача credentials внутренним сервисам |
-| PostgreSQL | 5432 внутри сети Compose | Пользователи и зашифрованные credentials |
-| `migrate` | — | SQL-миграции через goose |
+The bot extracts the Telegram user ID and calls the appropriate service with an internal Bearer token. Account and Trading retrieve user credentials from the Credentials service and construct Binance SDK clients. Price uses public endpoints and does not need user credentials.
 
-## Стек
+## Security and integration design
 
-Go 1.26, `net/http`, Binance Connector SDK, Telegram Bot API, PostgreSQL (`pgx`), `goose`, `log/slog`, Docker Compose. В каталоге `k8s/` находятся манифесты для локального Kubernetes-развёртывания; эта часть проекта ещё дорабатывается.
+- Telegram Mini App `initData` is validated server-side using HMAC-SHA256, constant-time signature comparison and a one-hour freshness window.
+- Internal HTTP endpoints require a shared Bearer token validated against its configured hash.
+- User API keys and secrets are encrypted at rest with AES-256-GCM using a 32-byte encryption key and random nonces.
+- Credential onboarding and disconnection are managed through the Mini App; disconnection soft-deletes records.
+- Binance errors are mapped to HTTP responses, and services use structured logging.
 
-## Возможности
+Implementation: [credential encryption](internal/services/binance_credentials/encryption.go), [Telegram validation](internal/services/binance_credentials/handler.go), [authentication middleware](internal/middleware/auth.go), [trading service](internal/services/trading/service.go).
 
-- Просмотр профиля, баланса отдельного актива или всех ненулевых балансов.
-- Получение цены одной или нескольких торговых пар.
-- Рыночная покупка на сумму в котируемой валюте и продажа заданного количества базового актива.
-- Подключение, отключение и повторное подключение Binance credentials через Mini App.
-- Проверка подписи Telegram `initData`, межсервисный Bearer-токен и шифрование credentials в БД.
-- Преобразование ошибок Binance в HTTP-ответы и структурированные логи сервисов.
+The shared internal token is not equivalent to per-service identity or mutual TLS. Credentials are decrypted for authorized internal requests; the local Compose transport is HTTP. A hardened deployment would need private service networking, transport encryption, secret management and tighter authorization.
 
-## Запуск через Docker Compose
+## Features
 
-Нужны Docker с Compose и токен Telegram-бота. Создайте `.env` в корне проекта:
+- Retrieve account profile and individual or nonzero asset balances.
+- Retrieve market quotes for individual or multiple symbols.
+- Submit market buys by quote-currency amount and market sells by base-asset quantity.
+- Connect, disconnect and reconnect user credentials through a Telegram Mini App.
+
+## Local setup
+
+Prerequisites: Docker with Compose and a Telegram bot token. Create a local `.env` file (excluded from Git), using the following configuration. Placeholders are not valid credentials.
 
 ```dotenv
-TELEGRAM_TOKEN=<токен_бота>
-SERVICE_AUTH_TOKEN=<случайный_межсервисный_токен>
-SERVICE_AUTH_TOKEN_HASH=<sha256_хеш_SERVICE_AUTH_TOKEN_в_hex>
-IDENTITY_ENCRYPTION_KEY=<base64_от_32_случайных_байт>
+TELEGRAM_TOKEN=<bot-token>
+SERVICE_AUTH_TOKEN=<random-internal-token>
+SERVICE_AUTH_TOKEN_HASH=<hex-sha256-of-internal-token>
+IDENTITY_ENCRYPTION_KEY=<base64-encoded-32-random-bytes>
 
 POSTGRES_USER=postgres
-POSTGRES_PASSWORD=<пароль_базы>
+POSTGRES_PASSWORD=<local-database-password>
 POSTGRES_DB=postgres
 
 ACCOUNT_SERVICE_URL=http://account:8080
@@ -85,47 +81,52 @@ TRADING_SERVICE_URL=http://trading:8082
 IDENTITY_SERVICE_URL=http://binance_credentials:8084
 ```
 
-`SERVICE_AUTH_TOKEN_HASH` должен соответствовать `SERVICE_AUTH_TOKEN`. `IDENTITY_ENCRYPTION_KEY` нужен для расшифровки сохранённых credentials, поэтому при перезапуске используйте тот же ключ. `.env` исключён из Git.
+The token hash must match the internal token. Keep the same encryption key across restarts if existing encrypted records must remain readable. Do not commit real credentials.
 
 ```sh
 docker compose up --build
 ```
 
-Compose запускает PostgreSQL, применяет миграции и поднимает сервисы. Для открытия Mini App в Telegram потребуется публичный HTTPS-адрес, ведущий к `binance_credentials` на порту 8084, и настройка этого адреса в меню бота. Сам Compose публикует локальный HTTP-порт и не создаёт публичный HTTPS-адрес.
+Compose starts PostgreSQL, applies migrations and starts the Go services. The Mini App also requires a public HTTPS entry point and Telegram menu configuration. Compose alone does not provision HTTPS. Restrict any external entry point to the required public Mini App routes rather than exposing internal credential retrieval.
 
-## Команды бота
+## Telegram commands
 
-| Команда | Действие |
+| Command | Purpose |
 | --- | --- |
-| `/profile` | Тип аккаунта и разрешение на торговлю |
-| `/balance BTC` | Баланс актива BTC |
-| `/balances` | Все ненулевые балансы |
-| `/price BTCUSDT` | Цена одной пары |
-| `/prices BTCUSDT ETHUSDT` | Цены нескольких пар |
-| `/buy BTCUSDT 20` | Рыночная покупка на 20 USDT |
-| `/sell BTCUSDT 0.001` | Рыночная продажа 0.001 BTC |
+| `/profile` | Account type and trading permission |
+| `/balance BTC` | Balance for an asset |
+| `/balances` | Nonzero asset balances |
+| `/price BTCUSDT` | Quote for one pair |
+| `/prices BTCUSDT ETHUSDT` | Quotes for multiple pairs |
+| `/buy BTCUSDT 20` | Market buy with 20 USDT (live order) |
+| `/sell BTCUSDT 0.001` | Market sell of 0.001 BTC (live order) |
 
-## HTTP-маршруты
+## HTTP API
 
-| Сервис | Маршруты |
+| Service | Routes |
 | --- | --- |
-| `account` | `GET /profile/{telegramID}`, `GET /balances/{telegramID}`, `GET /balance/{telegramID}?symbol=BTC` |
-| `price` | `GET /price?symbol=BTCUSDT`, `GET /prices?symbols=BTCUSDT,ETHUSDT` |
-| `trading` | `POST /buy/{telegramID}`, `POST /sell/{telegramID}` |
-| `binance_credentials` | `POST /sign-up`, `POST /sign-out`, `GET /identify/{telegram_id}` |
+| Account | `GET /profile/{telegramID}`, `GET /balances/{telegramID}`, `GET /balance/{telegramID}?symbol=BTC` |
+| Price | `GET /price?symbol=BTCUSDT`, `GET /prices?symbols=BTCUSDT,ETHUSDT` |
+| Trading | `POST /buy/{telegramID}`, `POST /sell/{telegramID}` |
+| Credentials | `POST /sign-up`, `POST /sign-out`, `GET /identify/{telegram_id}` |
 
-`account`, `price`, `trading` и внутренний `/identify/{telegram_id}` требуют межсервисный Bearer-токен. `/sign-up` и `/sign-out` проверяют Telegram `initData` на сервере. Для `buy` передаются JSON-поля `symbol` и `amount`, для `sell` — `symbol` и `quantity`; числовые значения передаются строками.
+Account, Price, Trading and the internal identify route require the internal Bearer token. Sign-up and sign-out validate Telegram initData. Buy requests use JSON fields `symbol` and `amount`; sell requests use `symbol` and `quantity`. Numeric order inputs are represented as strings.
 
-## Структура проекта и статус
+## Repository layout
 
-```text
-cmd/                                точки входа сервисов
-internal/services/                  HTTP-обработчики, бизнес-логика и Binance SDK
-internal/services/binance_credentials/mini-app/
-                                    интерфейс Telegram Mini App
-internal/migrations/                SQL-миграции goose
-k8s/                                манифесты Kubernetes
-docker-compose.yaml                 локальный запуск сервисов и БД
-```
+| Path | Purpose |
+| --- | --- |
+| `cmd/` | Five service entry points |
+| `internal/services/` | HTTP handlers, business logic and Binance SDK integration |
+| `internal/services/binance_credentials/mini-app/` | Mini App frontend |
+| `internal/middleware/` | Internal authentication |
+| `internal/migrations/` | SQL migrations |
+| `docker-compose.yaml` | Local deployment |
+| `k8s/` | Work-in-progress Kubernetes manifests |
 
-Docker Compose описывает локальный запуск. Kubernetes-манифесты в `k8s/` находятся в работе: Job миграций, образы приложений и публичный HTTPS для Mini App ещё требуют проверки в кластере. Автоматических тестов в репозитории пока нет; успешная компиляция не подтверждает полный сценарий с Telegram и Binance.
+## Limitations and next steps
+
+- Docker Compose is the documented local setup. Kubernetes deployment is work in progress and has not been fully validated.
+- Automated tests are not currently present in the repository. Compilation alone does not prove end-to-end integration.
+- A dedicated sandbox/testnet mode, automated integration tests, order idempotency and reconciliation after ambiguous external API failures would be valuable next steps; they are not claimed as implemented.
+- No production readiness, security audit or performance benchmark is claimed.
